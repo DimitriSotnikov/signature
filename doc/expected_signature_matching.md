@@ -1,54 +1,67 @@
-# Expected signature matching: a mean-field control problem and its dual
+# Signature moment matching: a mean-field control problem and its dual
 
-This note formalises a mean-field control (MFC) problem. The control steers a Brownian particle so
-that the **expected signature** of its time-augmented path matches a prescribed target. A Fenchel
-linearisation reduces the problem to a finite-dimensional concave maximisation over a tensor
-$\boldsymbol p$. Each evaluation of that problem is a *classical* path-dependent control problem,
-solved in closed form by the Boué–Dupuis formula. The same problem is solved numerically by the
-signature-Riccati / Monte-Carlo machinery of the repo.
+This note formalises the mean-field control (MFC) problem of the draft *Generating time series
+with mean-field signature control* ([sig-moment-matching.pdf](sig-moment-matching.pdf)), in its
+notation. A control steers a driving Brownian particle so that the **expected signature** of a
+target process matches a prescribed vector of moments.
+
+- A Fenchel linearisation reduces the problem to a finite-dimensional concave maximisation over a
+  tensor $\boldsymbol\lambda$.
+- Each evaluation of that problem is a *classical* path-dependent control problem, solved in closed
+  form by the Boué–Dupuis / Gibbs principle.
+- The optimal control is a feedback, obtained by the Clark–Ocone formula.
+- The same problem is solved numerically by the signature-Riccati / Monte-Carlo machinery of the repo
+  ([signature/esig_mfc](../signature/esig_mfc), spec [esig_mfc_spec.md](../spec/esig_mfc_spec.md)).
 
 Companion notes:
-- [riccati_signature.md](riccati_signature.md): theory of the signature Riccati equation and of
-  the control problem $\sup_\alpha\mathbb E[\langle\boldsymbol q,\widehat{\mathbb X}_T\rangle-\tfrac12\int\alpha^2]$;
-- [riccati_monte_carlo.md](riccati_monte_carlo.md): Monte-Carlo signature-feedback policies of
+- [Expected_Signature_Matching_EFM_extension.md](Expected_Signature_Matching_EFM_extension.md): EFM
+  signatures (draft §2.2);
+- [riccati_signature.md](riccati_signature.md): the signature Riccati equation and the control problem
+  $\sup_\alpha\mathbb E[\langle\boldsymbol q,\widehat{\mathbb X}_T\rangle-\tfrac12\int\alpha^2]$;
+- [riccati_monte_carlo.md](riccati_monte_carlo.md): the Monte-Carlo signature-feedback policies of
   [signature/sig_control.py](../signature/sig_control.py).
 
 ---
 
 ## 1. Setting and notation
 
-**Dynamics.** On a filtered probability space carrying a 1-D Brownian motion $W$,
+**Dynamics.** On a filtered probability space carrying a $d$-dimensional Brownian motion $W$ (law
+$\mathbb P$ of the reference measure),
 
 $$
-dX_t = \alpha_t\,dt + dW_t,\qquad X_0 = 0,\qquad t\in[0,T],
+X_t=\int_0^t\alpha_s\,ds+W_t,\qquad t\in[0,T],
 $$
 
-with $\alpha$ progressively measurable and $\mathbb E\int_0^T\alpha_t^2\,dt<\infty$.
-The initial point does not matter: the signature is translation invariant.
+with $\alpha$ progressively measurable and $\mathbb E\int_0^T\|\alpha_t\|^2dt<\infty$. The **target
+process** $Y$ is a functional of the path of $X$:
+- in the plain case $Y=X$ (draft §2.1);
+- in the EFM case $Y_t=\int_{-\infty}^te^{-\mu(t-s)}dX_s$ (draft §2.2);
+- in the volatility model $Y=(\log S,\int\sigma^2)$ (draft §2.3).
 
-**Signature.** $\widehat X_t=(t,X_t)$ is the time-augmented path and
+**Signature.** $\widehat Y_t=(t,Y_t)$ is the time-augmented path and
+$\widehat{\mathbb Y}_t:=\mathrm{Sig}_{0,t}(s\mapsto(s,Y_s))$ its (Stratonovich) signature. The matched
+functional is
 
 $$
-\widehat{\mathbb X}_t := \mathrm{Sig}_{0,t}\big(s\mapsto (s,X_s)\big)
+F(X):=\widehat{\mathbb Y}_T\in T^N,\qquad m^\alpha:=\mathbb E[F(X^\alpha)].
 $$
 
-its (Stratonovich) signature. Its coordinates $\widehat{\mathbb X}^v_t$ are indexed by words $v$ in
-the alphabet $\{0,1\}$: letter $0$ is time, letter $1$ the state. $\widehat{\mathbb W}$ denotes the
-signature of $(t,W_t)$, i.e. the uncontrolled case $\alpha\equiv0$.
+Coordinates are indexed by words $v$ in the alphabet $\{0,1,\dots,d\}$: letter $0$ is time, and
+letter $i$ is the $i$-th component of $Y$.
 
-> **Letters in the code.** As in [riccati_signature.md](riccati_signature.md), the code numbers
-> letters from `1`. Paper letter $0$ (time) is code letter `1`, and paper letter $1$ (state) is
-> code letter `2` (`state_letter=2` in `sig_control`).
+> **Letters in the code.** The code numbers letters from `1`. Draft letter $0$ (time) is code letter
+> `1`, and draft letter $i$ is code letter `i+1` (`state_letter=2` in `sig_control`). In the plain
+> one-dimensional case, $\mathbf 1^{\otimes k}$ in this note (draft letters) is the code word `2…2`.
 
-**Truncated tensors.** Let $\mathcal W_N=\{v:\ 1\le|v|\le N\}$ be the non-empty words of length
-at most $N$. $T^N:=\mathbb R^{\mathcal W_N}$ carries the Euclidean pairing
-$\langle\boldsymbol p,\boldsymbol x\rangle=\sum_{v\in\mathcal W_N}\boldsymbol p^v\boldsymbol x^v$ and the norm
-$\|\boldsymbol p\|^2=\langle\boldsymbol p,\boldsymbol p\rangle$. The empty word is excluded: its
-coordinate is identically $1$.
+**Truncated tensors.** Let $\mathcal W_N$ be the non-empty words of length at most $N$.
+$T^N:=\mathbb R^{\mathcal W_N}$ carries the Euclidean pairing
+$\langle\boldsymbol\lambda,\boldsymbol x\rangle=\sum_{v}\boldsymbol\lambda^v\boldsymbol x^v$. The empty word
+is excluded: its coordinate is identically $1$.
 
-**Target.** $\mathcal E\in T^N$ is a target expected signature. Typically
-$\mathcal E^v = \mathbb E^{\mu}[\mathbb S^v_T]$ for some reference path law $\mu$, or a calibrated
-or empirical estimate of it.
+**Target and weights.** $y\in T^N$ is the target, typically $y=\mathbb E^\mu[\widehat{\mathbb Y}_T]$ for a
+path law $\mu$, or an empirical estimate of it. $D_\kappa=\operatorname{diag}(\kappa_v)$, with
+$\kappa_v>0$, holds the word weights. In the code, $\kappa_v=\kappa\,\omega_v$ for a profile $\omega$
+(`word_weights`) and a scalar level $\kappa$ that is continued upwards.
 
 ---
 
@@ -56,129 +69,139 @@ or empirical estimate of it.
 
 $$
 \boxed{\;
-V = \inf_{\alpha}\ \mathbb E\Big[\tfrac12\int_0^T\alpha_t^2\,dt\Big]
-  + \frac\kappa2\sum_{v\in\mathcal W_N}\Big(\mathbb E\big[\widehat{\mathbb X}^v_T\big]-\mathcal E^v\Big)^2
+V=\inf_{\alpha}\ J(\alpha),\qquad
+J(\alpha)=\mathbb E\Big[\tfrac12\int_0^T\|\alpha_t\|^2\,dt\Big]+\big\langle m^\alpha-y,\,D_\kappa(m^\alpha-y)\big\rangle .
 \;}
 $$
 
-with penalty weight $\kappa>0$. Write $m(\alpha):=\mathbb E[\widehat{\mathbb X}_T]\in T^N$.
+- The problem is **mean-field**: the terminal cost is a nonlinear (quadratic) function of the *law*
+  of $X$, through the moments $m^\alpha$. It is not an expectation of a path functional, so dynamic
+  programming on $X$ alone does not apply.
+- It is a **soft** moment-matching problem. As $\kappa\to\infty$ it approaches the minimum-energy
+  (equivalently minimum-entropy, §4) control that reproduces $y$ exactly.
+- On pure-time words $v=0^k$, $\widehat{\mathbb Y}^v_T=T^k/k!$ for every $\alpha$. Those terms are
+  constant.
 
-- The problem is **mean-field**: the terminal cost is a nonlinear (quadratic) function of
-  the *law* of $X$, through the vector of moments $m(\alpha)$. It is not an expectation of a path
-  functional, so dynamic programming on $X$ alone does not apply.
-- It is a **soft** moment-matching problem. As $\kappa\to\infty$ it approaches the
-  minimum-energy (equivalently minimum-entropy, see §4) control that reproduces $\mathcal E$ exactly.
-- On pure-time words $v=0^k$, $\widehat{\mathbb X}^v_T=T^k/k!$ for every $\alpha$. Those terms add
-  a constant, and they can be dropped from $\mathcal W_N$ (or $\mathcal E^{0^k}:=T^k/k!$ can be set).
+> **Former convention.** Earlier versions of the code and of this note used the penalty
+> $\frac{\kappa'}2\sum_v\omega_v(m^v-\mathcal E^v)^2$ and a dual variable $\boldsymbol p$, the weighted
+> residual $\Lambda(m-\mathcal E)$ with $\Lambda=\operatorname{diag}(\omega)$. They are related by
+> $$y=\mathcal E,\qquad D_\kappa=\tfrac{\kappa'}2\operatorname{diag}(\omega),\qquad\boldsymbol\lambda=-\kappa'\boldsymbol p .$$
+> The old terminal tensor of the auxiliary problem was $-\kappa'\boldsymbol p$, which is exactly
+> $\boldsymbol\lambda$. The old leading constraints $\boldsymbol p^v\ge\varepsilon'$ become
+> $\boldsymbol\lambda^v\le-\varepsilon$, with $\varepsilon=\kappa'\varepsilon'$.
 
 ---
 
 ## 3. Linearisation by Fenchel duality
 
-For $z\in\mathbb R$, $\tfrac12 z^2=\sup_{p\in\mathbb R}\big(pz-\tfrac12p^2\big)$, attained at $p=z$.
-Applying this componentwise gives
+For $z\in\mathbb R$ and $\kappa>0$, $\kappa z^2=\sup_{\lambda\in\mathbb R}\big(\lambda z-\lambda^2/(4\kappa)\big)$,
+attained at $\lambda=2\kappa z$. Componentwise, with $z=y-m$:
 
 $$
-\frac\kappa2\sum_{v\in\mathcal W_N}\big(m^v-\mathcal E^v\big)^2
- = \kappa\sup_{\boldsymbol p\in T^N}\Big(\langle\boldsymbol p,m-\mathcal E\rangle-\tfrac12\|\boldsymbol p\|^2\Big),
+\langle m-y,D_\kappa(m-y)\rangle=\sup_{\boldsymbol\lambda\in T^N}\Big(\langle\boldsymbol\lambda,y-m\rangle-\tfrac14\langle\boldsymbol\lambda,D_\kappa^{-1}\boldsymbol\lambda\rangle\Big),
+\qquad\boldsymbol\lambda=2D_\kappa(y-m).
 $$
 
-with optimiser $\boldsymbol p=m-\mathcal E$, the **residual**. Since
-$\langle\boldsymbol p,m(\alpha)\rangle=\mathbb E\langle\boldsymbol p,\widehat{\mathbb X}_T\rangle$,
-the problem is written as an inf–sup of a Lagrangian that is *linear in the law of $X$*:
+$\langle\boldsymbol\lambda,m^\alpha\rangle=\mathbb E\langle\boldsymbol\lambda,F(X^\alpha)\rangle$ is linear in the law of
+$X$. Written over laws $Q$ of the driving path, with the energy replaced by the relative entropy
+(§4), this gives the draft's Lagrangian
 
 $$
-V=\inf_\alpha\sup_{\boldsymbol p\in T^N} L(\alpha,\boldsymbol p),\qquad
-L(\alpha,\boldsymbol p):=-\frac\kappa2\|\boldsymbol p\|^2-\kappa\langle\boldsymbol p,\mathcal E\rangle
-+\mathbb E\Big[\tfrac12\int_0^T\alpha_t^2\,dt+\kappa\langle\boldsymbol p,\widehat{\mathbb X}_T\rangle\Big].
+\mathcal L(Q,\boldsymbol\lambda)=H(Q\,|\,\mathbb P)-\langle\boldsymbol\lambda,m^Q\rangle+\langle\boldsymbol\lambda,y\rangle-\tfrac14\langle\boldsymbol\lambda,D_\kappa^{-1}\boldsymbol\lambda\rangle,
+\qquad V=\inf_Q\sup_{\boldsymbol\lambda}\mathcal L .
 $$
 
 ### 3.1 Exchanging sup and inf: weak duality
 
-$\inf\sup\ge\sup\inf$ always holds, so
+Since $\inf\sup\ge\sup\inf$,
 
 $$
-V\ \ge\ \sup_{\boldsymbol p\in T^N} J(\boldsymbol p),\qquad
-J(\boldsymbol p):=-\frac\kappa2\|\boldsymbol p\|^2-\kappa\langle\boldsymbol p,\mathcal E\rangle+V_{\boldsymbol p},
+V\ \ge\ \sup_{\boldsymbol\lambda\in T^N}\tilde J(\boldsymbol\lambda),\qquad
+\tilde J(\boldsymbol\lambda):=\inf_Q\mathcal L(Q,\boldsymbol\lambda)
+=-Z(\boldsymbol\lambda)+\langle\boldsymbol\lambda,y\rangle-\tfrac14\langle\boldsymbol\lambda,D_\kappa^{-1}\boldsymbol\lambda\rangle,
 $$
 
+where the inner infimum is the **auxiliary classical control problem** of §4:
+
 $$
-V_{\boldsymbol p}:=\inf_\alpha\ \mathbb E\Big[\tfrac12\int_0^T\alpha_t^2\,dt+\kappa\langle\boldsymbol p,\widehat{\mathbb X}_T\rangle\Big].
+\inf_\alpha\ \mathbb E\Big[\tfrac12\int_0^T\|\alpha_t\|^2dt-\langle\boldsymbol\lambda,F(X^\alpha)\rangle\Big]=-Z(\boldsymbol\lambda).
 $$
 
-$V_{\boldsymbol p}$ is the value of an **auxiliary classical control problem**. It has no mean-field
-term, and its terminal cost is a linear functional of the signature. Equality (strong duality) is
-not automatic. §5.3 gives a verification argument showing that it holds whenever the dual maximum
-is attained in the interior of the domain of $J$.
+It has no mean-field term, and its terminal reward is a linear functional of the signature. Strong
+duality is not automatic. §5.3 proves it by verification when the dual maximum is attained in the
+interior of the domain.
 
 ---
 
-## 4. The auxiliary problem: Boué–Dupuis
+## 4. The auxiliary problem: Gibbs principle and feedback
 
 ### 4.1 Value
 
-Let $F(\omega):=\kappa\langle\boldsymbol p,\mathrm{Sig}_{0,T}(t,\omega_t)\rangle$ be the terminal
-cost as a functional of the path. $X=W+\int_0^\cdot\alpha$, so the cost is $F(W+\int\alpha)$. The
-Boué–Dupuis formula,
-$-\log\mathbb E[e^{-F(W)}]=\inf_\alpha\mathbb E\big[F(W+\int\alpha)+\tfrac12\int_0^T\alpha^2\big]$, gives
+By the Boué–Dupuis formula,
+$\log\mathbb E[e^{G(W)}]=\sup_\alpha\mathbb E\big[G(W+\int\alpha)-\tfrac12\int\|\alpha\|^2\big]$, applied to
+$G=\langle\boldsymbol\lambda,F\rangle$:
 
 $$
-\boxed{\;V_{\boldsymbol p}=-\log Z(\boldsymbol p),\qquad
-Z(\boldsymbol p):=\mathbb E\Big[\exp\big(-\kappa\langle\boldsymbol p,\widehat{\mathbb W}_T\rangle\big)\Big].\;}
+\boxed{\;\inf_\alpha\mathbb E\Big[\tfrac12\int\|\alpha\|^2-\langle\boldsymbol\lambda,F(X^\alpha)\rangle\Big]=-Z(\boldsymbol\lambda),\qquad
+Z(\boldsymbol\lambda):=\log\mathbb E^{\mathbb P}\big[e^{\langle\boldsymbol\lambda,F(X)\rangle}\big].\;}
 $$
 
-The formula is classical for $F$ bounded measurable. It extends to $F$ bounded below, or with
-$e^{-F}\in L^{1+\varepsilon}$, which in our setting is a condition on $\boldsymbol p$. For
-$-\kappa\boldsymbol p$ in the class $\mathcal B$ of the Laplace paper, $F$ is bounded below
-pathwise (§6.2).
+$Z$ is the **log-partition function** (draft notation; it contains the logarithm). The formula is
+classical for bounded $G$. It extends to $G$ bounded above, which is a condition on $\boldsymbol\lambda$:
+for $\boldsymbol\lambda$ in the class $\mathcal B$ of the Laplace paper, $G$ is bounded above pathwise (§6.2).
 
-### 4.2 Optimal law and optimal control
+### 4.2 Optimal law
 
-Equivalently, by the Gibbs variational principle,
+By the Gibbs variational principle,
 
 $$
-V_{\boldsymbol p}=\min_{Q\ll\mathbb W}\Big\{H(Q\,|\,\mathbb W)+\kappa\,\mathbb E_Q\langle\boldsymbol p,\widehat{\mathbb W}_T\rangle\Big\},
+-Z(\boldsymbol\lambda)=\min_{Q\ll\mathbb P}\Big\{H(Q\,|\,\mathbb P)-\mathbb E_Q\langle\boldsymbol\lambda,F\rangle\Big\},\qquad
+\frac{dQ_{\boldsymbol\lambda}}{d\mathbb P}=e^{\langle\boldsymbol\lambda,F(X)\rangle-Z(\boldsymbol\lambda)} .
+$$
+
+The relative entropy of the law of $X^\alpha$ is at most its energy, $\tfrac12\mathbb E\int\|\alpha\|^2$,
+with equality for the Föllmer drift. So **the optimally controlled driving path has law
+$Q_{\boldsymbol\lambda}$**, the Gibbs tilt of the reference measure with the signature as sufficient
+statistic.
+
+### 4.3 Optimal feedback (draft Lemma 1.4)
+
+Let $h_t=\mathbb E[e^{\langle\boldsymbol\lambda,F\rangle}\mid\mathcal F_t]$. The Clark–Ocone formula gives
+$dh_t=\mathbb E[D_te^{\langle\boldsymbol\lambda,F\rangle}\mid\mathcal F_t]\,dW_t$, and the optimal drift is
+$\alpha^*_t=d\langle\log h,W\rangle_t/dt$:
+
+$$
+\boxed{\;\alpha^*_t=\frac{\mathbb E\big[e^{\langle\boldsymbol\lambda,F\rangle}\langle\boldsymbol\lambda,D_tF\rangle\mid\mathcal F_t\big]}{\mathbb E\big[e^{\langle\boldsymbol\lambda,F\rangle}\mid\mathcal F_t\big]}\;}
+$$
+
+where $D_t$ is the Malliavin derivative ($d$ components). In the plain case $Y=X$ (one dimension),
+$D_t\widehat{\mathbb X}_T=\widehat{\mathbb X}_t\otimes\mathbf 1\otimes\widehat{\mathbb X}_{t,T}$ (draft letter $1$). Chen's
+identity $\widehat{\mathbb X}_T=\widehat{\mathbb X}_t\otimes\widehat{\mathbb X}_{t,T}$, together with the independence of
+$\widehat{\mathbb W}_{t,T}$ from $\mathcal F_t$, makes the feedback **signature-Markovian**:
+
+$$
+\log h_t=\log\mathbb E\Big[e^{\langle\boldsymbol\lambda,\,\widehat{\mathbb X}_t\otimes\widehat{\mathbb W}_{t,T}\rangle}\Big]\Big|_{\widehat{\mathbb X}_t},
 \qquad
-\frac{dQ_{\boldsymbol p}}{d\mathbb W}=\frac{e^{-\kappa\langle\boldsymbol p,\widehat{\mathbb W}_T\rangle}}{Z(\boldsymbol p)},
+\alpha^*_t=\frac{\mathbb E\big[e^{\langle\boldsymbol\lambda,\widehat{\mathbb X}_t\otimes\widehat{\mathbb W}_{t,T}\rangle}
+\langle\boldsymbol\lambda,\widehat{\mathbb X}_t\otimes\mathbf 1\otimes\widehat{\mathbb W}_{t,T}\rangle\big]}{h_t}.
 $$
 
-where $\mathbb W$ is Wiener measure. The relative entropy is the energy:
-$H(\mathrm{Law}(X^\alpha)\,|\,\mathbb W)\le\tfrac12\mathbb E\int\alpha^2$, with equality for
-the Föllmer drift. So **the optimally controlled path has law $Q_{\boldsymbol p}$**, the
-exponential tilt of Wiener measure with the signature as sufficient statistic.
+Equivalently, $\log h$ solves the signature Riccati equation with terminal condition $\boldsymbol\lambda$,
+and $\alpha^*$ is its shift in the state letter ([riccati_signature.md](riccati_signature.md) §2.6).
 
-The optimal drift is $\alpha^*_t=\partial_x\log h_t$, with
-$h_t=\mathbb E[e^{-\kappa\langle\boldsymbol p,\widehat{\mathbb W}_T\rangle}\mid\mathcal F_t]$. Chen's identity
-$\widehat{\mathbb X}_T=\widehat{\mathbb X}_t\otimes\widehat{\mathbb X}_{t,T}$, together with the
-independence of $\widehat{\mathbb W}_{t,T}$ from $\mathcal F_t$, makes it a **signature-Markovian
-feedback**:
+### 4.4 Mapping to the code
 
-$$
-\log h_t=\log\mathbb E\Big[\exp\big\langle -\kappa\boldsymbol p,\ \widehat{\mathbb X}_t\otimes\widehat{\mathbb W}_{t,T}\big\rangle\Big]\Big|_{\widehat{\mathbb X}_t},
-\qquad
-\alpha^*_t=\frac{\mathbb E\big[e^{\langle -\kappa\boldsymbol p,\widehat{\mathbb X}_t\otimes\widehat{\mathbb W}_{t,T}\rangle}
-\langle -\kappa\boldsymbol p,\widehat{\mathbb X}_t\otimes\mathbf 1\otimes\widehat{\mathbb W}_{t,T}\rangle\big]}{h_t}.
-$$
-
-Equivalently, $\log h$ solves the signature Riccati equation with terminal condition
-$-\kappa\boldsymbol p$, and $\alpha^*$ is its shift in the state letter
-([riccati_signature.md](riccati_signature.md) §2.6).
-
-### 4.3 Mapping to the code
-
-[sig_control.py](../signature/sig_control.py) implements the **maximisation** convention
-$\psi_t=\log\mathbb E[\exp\langle\boldsymbol q,\cdot\rangle]$, $\alpha_t=+\partial\psi_t$. Its
-Riccati generator $\psi|_{0}+\tfrac12\psi|_{11}+\tfrac12(\psi|_1)^{ш2}$ (paper letters) is the HJB
-of $\sup_\alpha\mathbb E[\langle\boldsymbol q,\widehat{\mathbb X}_T\rangle-\tfrac12\int\alpha^2]$.
-That HJB uses the same $\tfrac12$ energy constant as here. (§2.6 of
-[riccati_signature.md](riccati_signature.md) writes $\int\alpha^2$; the generator shows the
-constant is $\tfrac12$.) Therefore:
+[sig_control.py](../signature/sig_control.py) implements the maximisation
+$\sup_\alpha\mathbb E[\langle\boldsymbol q,\widehat{\mathbb X}_T\rangle-\tfrac12\int\alpha^2]$, with
+$\psi_t=\log\mathbb E[\exp\langle\boldsymbol q,\cdot\rangle]$ and $\alpha_t=+\partial\psi_t$. Its Riccati
+generator $\psi|_{0}+\tfrac12\psi|_{11}+\tfrac12(\psi|_1)^{ш2}$ (draft letters) has the same $\tfrac12$
+energy constant as here. Hence **no sign change**:
 
 | here | code |
 |------|------|
-| terminal tensor $\boldsymbol p$, weight $\kappa$ | `p` $=\boldsymbol q:=-\kappa\boldsymbol p$ |
-| $V_{\boldsymbol p}=-\log Z(\boldsymbol p)$ | $-\psi_0$ (value returned at $t=0$) |
-| optimal drift $\alpha^*_t$ | returned control $\alpha_t$ (unchanged sign) |
+| dual tensor $\boldsymbol\lambda$ | terminal tensor `q` $=\boldsymbol\lambda$ (`esig_mfc.control_tensor`) |
+| $Z(\boldsymbol\lambda)$ | $\psi_0$ (value returned at $t=0$) |
+| optimal drift $\alpha^*_t$ | returned control $\alpha_t$ |
 
 ---
 
@@ -187,279 +210,306 @@ constant is $\tfrac12$.) Therefore:
 ### 5.1 Dual function
 
 $$
-\boxed{\;J(\boldsymbol p)=-\frac\kappa2\|\boldsymbol p\|^2-\kappa\langle\boldsymbol p,\mathcal E\rangle-\log\mathbb E\Big[e^{-\kappa\langle\boldsymbol p,\widehat{\mathbb W}_T\rangle}\Big],
-\qquad \boldsymbol p\in D:=\{Z<\infty\}.\;}
+\boxed{\;\tilde J(\boldsymbol\lambda)=-Z(\boldsymbol\lambda)+\langle\boldsymbol\lambda,y\rangle-\tfrac14\langle\boldsymbol\lambda,D_\kappa^{-1}\boldsymbol\lambda\rangle,
+\qquad\boldsymbol\lambda\in\mathcal D:=\{Z<\infty\}.\;}
 $$
 
-This is a finite-dimensional problem: $\dim T^N=2^{N+1}-2$. Its only random input is the
-**uncontrolled** Brownian signature $\widehat{\mathbb W}_T$, whose law is fixed.
+This is a finite-dimensional problem. Its only random input is the **reference** signature $F(X)$
+under $\mathbb P$, whose law is fixed.
 
 ### 5.2 Gradient, Hessian, optimality condition
 
-Write $m(\boldsymbol p):=\mathbb E_{Q_{\boldsymbol p}}[\widehat{\mathbb W}_T]$ for the tilted mean
-and $C(\boldsymbol p):=\mathrm{Cov}_{Q_{\boldsymbol p}}(\widehat{\mathbb W}_T)$. On the interior of
-$D$ (standard exponential-family calculus):
+Let $m(\boldsymbol\lambda):=\mathbb E_{Q_{\boldsymbol\lambda}}[F]$ be the tilted mean and
+$C(\boldsymbol\lambda):=\mathrm{Cov}_{Q_{\boldsymbol\lambda}}(F)$. On the interior of $\mathcal D$:
 
 $$
-\nabla J(\boldsymbol p)=\kappa\big(m(\boldsymbol p)-\mathcal E-\boldsymbol p\big),\qquad
-\nabla^2 J(\boldsymbol p)=-\kappa I-\kappa^2 C(\boldsymbol p)\ \preceq\ -\kappa I .
+\nabla\tilde J(\boldsymbol\lambda)=y-m(\boldsymbol\lambda)-\tfrac12D_\kappa^{-1}\boldsymbol\lambda,\qquad
+\nabla^2\tilde J(\boldsymbol\lambda)=-\tfrac12D_\kappa^{-1}-C(\boldsymbol\lambda)\ \preceq\ -\tfrac12D_\kappa^{-1}.
 $$
 
-- $J$ is **$\kappa$-strongly concave**, so the maximiser $\boldsymbol p^*$ is unique if it exists.
-- **Optimality condition:**
-  $$\boldsymbol p^*=m(\boldsymbol p^*)-\mathcal E,$$
-  i.e. the dual variable is the moment residual under the optimally controlled law. This matches
-  the Fenchel optimiser of §3 and the first-order condition of the MFC problem: its optimal
-  control is the optimal control of the *classical* problem whose terminal cost is the
-  linearisation $\kappa\langle m^*-\mathcal E,\widehat{\mathbb X}_T\rangle$ of the mean-field
-  penalty.
+- $\tilde J$ is strongly concave, so the maximiser $\boldsymbol\lambda^*$ is unique if it exists.
+- **Optimality condition:** the dual variable is twice the weighted moment residual under the optimal law,
+  $$\boldsymbol\lambda^*=2D_\kappa\big(y-m(\boldsymbol\lambda^*)\big).$$
+  This matches the Fenchel optimiser of §3 and the first-order condition of the MFC problem: the optimal
+  control is that of the *classical* problem whose terminal reward is the linearisation
+  $\langle 2D_\kappa(y-m^*),F\rangle$ of the mean-field penalty.
 
-### 5.3 Strong duality by verification
+### 5.3 Strong duality by verification (draft Thm 1.5)
 
-Suppose $\boldsymbol p^*\in\mathrm{int}\,D$ satisfies $\nabla J(\boldsymbol p^*)=0$. Let
-$Q^*:=Q_{\boldsymbol p^*}$, $\alpha^*$ its drift, $m^*:=m(\boldsymbol p^*)=\mathcal E+\boldsymbol p^*$.
-By §4.2, $V_{\boldsymbol p^*}=H(Q^*|\mathbb W)+\kappa\langle\boldsymbol p^*,m^*\rangle$, hence
+Suppose $\boldsymbol\lambda^*\in\mathrm{int}\,\mathcal D$ satisfies $\nabla\tilde J(\boldsymbol\lambda^*)=0$. Let
+$Q^*:=Q_{\boldsymbol\lambda^*}$, $\alpha^*$ its drift, and $m^*:=m(\boldsymbol\lambda^*)$. By §4.2,
+$-Z(\boldsymbol\lambda^*)=H(Q^*|\mathbb P)-\langle\boldsymbol\lambda^*,m^*\rangle$, hence
 
 $$
-J(\boldsymbol p^*)=H(Q^*|\mathbb W)+\kappa\langle\boldsymbol p^*,m^*-\mathcal E\rangle-\frac\kappa2\|\boldsymbol p^*\|^2
-=\underbrace{H(Q^*|\mathbb W)}_{=\frac12\mathbb E\int(\alpha^*)^2}+\frac\kappa2\|m^*-\mathcal E\|^2 .
+\tilde J(\boldsymbol\lambda^*)=H(Q^*|\mathbb P)+\langle\boldsymbol\lambda^*,y-m^*\rangle-\tfrac14\langle\boldsymbol\lambda^*,D_\kappa^{-1}\boldsymbol\lambda^*\rangle
+=\underbrace{H(Q^*|\mathbb P)}_{=\frac12\mathbb E\int\|\alpha^*\|^2}+\langle m^*-y,D_\kappa(m^*-y)\rangle .
 $$
 
-The right-hand side is the primal cost of $\alpha^*$, so $V\le J(\boldsymbol p^*)\le V$:
-**strong duality holds, and $\alpha^*$ (the optimal control of the auxiliary problem at $\boldsymbol p^*$)
-solves the MFC problem.** The optimal value also splits as
+The right-hand side is the primal cost of $\alpha^*$, so $V\le\tilde J(\boldsymbol\lambda^*)\le V$:
+**strong duality holds, and the optimal control of the auxiliary problem at $\boldsymbol\lambda^*$ solves the
+MFC problem.** The optimal value also reads $V=H(Q^*|\mathbb P)+\tfrac14\langle\boldsymbol\lambda^*,D_\kappa^{-1}\boldsymbol\lambda^*\rangle$.
 
-$$
-V = H(Q^*\,|\,\mathbb W)+\frac\kappa2\|\boldsymbol p^*\|^2 .
-$$
-
-The primal is also equivalent to the convex problem
-$\inf_Q\{H(Q|\mathbb W)+\frac\kappa2\|\mathbb E_Q[\widehat{\mathbb W}_T]-\mathcal E\|^2\}$, a
-penalised **I-projection** (maximum-entropy) problem with signature moments. $J$ is its
-Fenchel–Rockafellar dual, which explains the exponential-family structure.
+The primal is equivalent to the convex problem
+$\inf_Q\{H(Q|\mathbb P)+\langle m^Q-y,D_\kappa(m^Q-y)\rangle\}$, a penalised **I-projection**
+(maximum-entropy) problem with signature moments. $\tilde J$ is its Fenchel–Rockafellar dual, which
+explains the exponential-family structure.
 
 ---
 
-## 6. Well-posedness: the domain of $Z$
+## 6. Well-posedness: the domain of $Z$ (plain case)
 
-The dual function is finite on $D=\{\boldsymbol p: Z(\boldsymbol p)<\infty\}$. $D$ is convex
-(by Hölder) and contains $0$. This section gives explicit sufficient conditions for
-$\boldsymbol p\in D$, and a matching necessary condition. Together they decide which targets the
-method can handle.
+The dual function is finite on $\mathcal D=\{\boldsymbol\lambda: Z(\boldsymbol\lambda)<\infty\}$, which is convex (by
+Hölder) and contains $0$. This section is for the plain one-dimensional case $Y=X$. It gives
+explicit sufficient conditions for $\boldsymbol\lambda\in\mathcal D$, and a matching necessary condition.
 
 **Notation** (as in the Laplace paper,
 [references/Sig_Riccati-Laplace.pdf](../references/Sig_Riccati-Laplace.pdf)):
-- $|v|_1$ is the number of state letters in a word $v$ and $|v|_0$ the number of time letters;
-  $\deg_1,\deg_0$ are the corresponding maxima over the support of a tensor.
-- $\mathbf 1^{\otimes k}$ is the word of $k$ state letters, so
-  $\widehat{\mathbb X}^{\mathbf 1^{\otimes k}}_T=X_T^k/k!$.
-- $\boldsymbol r\mathbf 0$ appends the time letter to every word of $\boldsymbol r$, so
+- $|v|_1$ is the number of state letters in a word $v$, and $|v|_0$ the number of time letters;
+  $\deg_1$ and $\deg_0$ are the maxima over the support of a tensor.
+- $\mathbf 1^{\otimes k}$ is the word of $k$ state letters: $\widehat{\mathbb X}^{\mathbf 1^{\otimes k}}_T=X_T^k/k!$.
+- $\boldsymbol r\mathbf 0$ appends the time letter to every word of $\boldsymbol r$:
   $\langle\boldsymbol r\mathbf 0,\widehat{\mathbb X}_T\rangle=\int_0^T\langle\boldsymbol r,\widehat{\mathbb X}_s\rangle\,ds$.
 
 ### 6.1 Low state degree: Gaussian computations
 
-- **Words with at most one state letter.** $\langle\boldsymbol p,\widehat{\mathbb W}_T\rangle$ is
-  Gaussian (first Wiener chaos plus a constant), so $Z<\infty$ for every coefficient.
-- **Words with two state letters** (e.g. $\mathbf{11}$: $\widehat{\mathbb W}^{\mathbf{11}}_T=W_T^2/2$) lie in
-  the second chaos. Then $Z<\infty$ iff a quadratic-form condition holds. For instance
-  $\mathbb E[e^{-\kappa p W_T^2/2}]<\infty\iff 1+\kappa pT>0$.
+- **Words with at most one state letter.** $\langle\boldsymbol\lambda,\widehat{\mathbb W}_T\rangle$ is Gaussian, so
+  $Z<\infty$ for every coefficient.
+- **Words with two state letters** lie in the second chaos. Then $Z<\infty$ if and only if a
+  quadratic-form condition holds. For instance $\mathbb E[e^{\lambda W_T^2/2}]<\infty\iff1-\lambda T>0$,
+  and then $Z=-\tfrac12\log(1-\lambda T)$.
 
 ### 6.2 Longer words: the class $\mathcal B$
 
-For words with three or more state letters, Gaussian arguments are not available. Section 4.1 of
-the Laplace paper introduces a class $\mathcal B$ of tensors whose signature functional is
-**bounded from above pathwise**.
+For words with three or more state letters, Gaussian arguments are not available. Section 4.1 of the
+Laplace paper introduces a class $\mathcal B$ of tensors whose signature functional is **bounded from
+above pathwise**.
 
-**Definition (Laplace paper, Def. 4.2, real coefficients).** $\boldsymbol\ell\in\mathcal B$ if there
-exist $\alpha,\beta\ge0$, $\gamma\in\mathbb R$, $n,m\in\mathbb N^*$ and tensors
-$\boldsymbol q,\boldsymbol r,\boldsymbol s$ of finite degree with
+**Definition (Laplace paper, Def. 4.2, real coefficients).** $\boldsymbol\ell\in\mathcal B$ if there exist
+$a,b\ge0$, $\gamma\in\mathbb R$, $n,m\in\mathbb N^*$ and tensors $\boldsymbol q,\boldsymbol r,\boldsymbol s$ of finite
+degree with
 
 $$
-\deg_1(\boldsymbol q)<2n,\quad \deg_0(\boldsymbol q)=0,\qquad
-\deg_1(\boldsymbol r)<2m,\qquad
-\deg_1(\boldsymbol s)<2m\wedge 2n,
+\deg_1(\boldsymbol q)<2n,\quad\deg_0(\boldsymbol q)=0,\qquad\deg_1(\boldsymbol r)<2m,\qquad\deg_1(\boldsymbol s)<2m\wedge2n,
 $$
 
 such that
 
 $$
-\boldsymbol\ell=-\alpha\big(\mathbf 1^{\otimes 2n}+\boldsymbol q\big)-\beta\big(\mathbf 1^{\otimes 2m}+\boldsymbol r\big)\mathbf 0+\alpha\beta\,\boldsymbol s+\gamma\,\varnothing .
+\boldsymbol\ell=-a\big(\mathbf 1^{\otimes 2n}+\boldsymbol q\big)-b\big(\mathbf 1^{\otimes 2m}+\boldsymbol r\big)\mathbf 0+ab\,\boldsymbol s+\gamma\,\varnothing .
 $$
 
 Reading the definition term by term:
 - the first term is a polynomial in $X_T$ with negative even leading coefficient;
-- the second is a time integral $\int_0^T(\cdot)\,ds$ of a functional dominated by $-X_s^{2m}$;
-- the mixed term $\boldsymbol s$ (arbitrary time letters) is allowed only when *both* leading terms
-  are present, and only below their state degree.
+- the second is a time integral of a functional dominated by $-X_s^{2m}$;
+- the mixed term $\boldsymbol s$ is allowed only when *both* leading terms are present, and only below
+  their state degree.
 
-**Proposition (Laplace paper, Prop. 4.3).** If $\boldsymbol\ell\in\mathcal B$, there is $C_T<\infty$ such
-that $\langle\boldsymbol\ell,\widehat{\mathbb X}_{s,t}\rangle\le C_T$ for **every** continuous
-semimartingale $X$ and all $0\le s\le t\le T$. The bound comes from Lemma 4.1 of the paper:
-$|\widehat{\mathbb X}^v_{s,t}|\lesssim 1+|X_{s,t}|^{|v|_1}+\int_s^t|X_{s,r}|^{|v|_1}dr$, and
-$|\widehat{\mathbb X}^{v\mathbf 0}_{s,t}|\lesssim 1+\int_s^t|X_{s,r}|^{|v|_1}dr$.
+**Proposition (Laplace paper, Prop. 4.3).** If $\boldsymbol\ell\in\mathcal B$, there is $C_T<\infty$ such that
+$\langle\boldsymbol\ell,\widehat{\mathbb X}_{s,t}\rangle\le C_T$ for **every** continuous semimartingale $X$
+and all $0\le s\le t\le T$.
 
-**Application.** The exponent in $Z$ is $\langle-\kappa\boldsymbol p,\cdot\rangle$, so set
+**Application.** The exponent in $Z$ is $\langle\boldsymbol\lambda,\cdot\rangle$ itself, so set
+$\mathcal D_{\mathcal B}:=\{\boldsymbol\lambda\in T^N:\ \boldsymbol\lambda+c\,\varnothing\in\mathcal B\text{ for some }c\}$.
+For $\boldsymbol\lambda\in\mathcal D_{\mathcal B}$:
 
-$$
-D_{\mathcal B}:=\{\boldsymbol p\in T^N:\ -\kappa\boldsymbol p+c\,\varnothing\in\mathcal B\ \text{for some } c\in\mathbb R\}.
-$$
-
-$T^N$ has no empty-word coordinate; the constant $c$ only absorbs $\gamma$. For
-$\boldsymbol p\in D_{\mathcal B}$:
-
-1. **Finiteness.** $Z(\boldsymbol p)\le e^{C_T}<\infty$, so $D_{\mathcal B}\subset D$.
-2. **Inner problem bounded below, pathwise.** The terminal cost satisfies
-   $F=\kappa\langle\boldsymbol p,\widehat{\mathbb X}^\alpha_T\rangle\ge-C_T$ for *every* control
-   $\alpha$. Hence $V_{\boldsymbol p}\ge-C_T$ directly, and the Boué–Dupuis formula of §4.1 applies
-   in its bounded-below form. This is the integrability required there.
-3. **Bounded importance weights.** $dQ_{\boldsymbol p}/d\mathbb W\le e^{C_T}/Z(\boldsymbol p)$.
-   All signature moments under $Q_{\boldsymbol p}$ are therefore finite, so $m(\boldsymbol p)$ and
-   $C(\boldsymbol p)$ of §5.2 are well defined. The self-normalised estimators of §7 have
-   bounded weights.
-4. **Stability under perturbation.** For any $\boldsymbol p'$,
-   $Z(\boldsymbol p+\boldsymbol p')\le e^{C_T}Z(\boldsymbol p')$, so
-   $$D_{\mathcal B}+D\subset D .$$
-   The Gaussian directions of §6.1 can be added freely on top of a $\mathcal B$-part. This
-   matters because $\mathcal B$ alone does not contain, for example, the word $\mathbf{01}$ without
-   a leading term.
-5. **Cone.** $D_{\mathcal B}$ is a cone: scale $\alpha,\beta$ by $t>0$ and $\boldsymbol s$ by $1/t$.
-   For fixed $(n,m)$ and fixed support pattern it is moreover convex. The constraints are the sign
-   conditions below plus a support condition.
+1. **Finiteness.** $Z(\boldsymbol\lambda)\le C_T$, so $\mathcal D_{\mathcal B}\subset\mathcal D$.
+2. **Auxiliary problem bounded pathwise.** $\langle\boldsymbol\lambda,\widehat{\mathbb X}^\alpha_T\rangle\le C_T$ for
+   every control, which is the integrability the Boué–Dupuis formula needs.
+3. **Bounded importance weights.** $dQ_{\boldsymbol\lambda}/d\mathbb P\le e^{C_T-Z(\boldsymbol\lambda)}$. All
+   signature moments under $Q_{\boldsymbol\lambda}$ are therefore finite, and the self-normalised
+   estimators of §7 have bounded weights.
+4. **Stability.** $Z(\boldsymbol\lambda+\boldsymbol\lambda')\le C_T+Z(\boldsymbol\lambda')$, so
+   $\mathcal D_{\mathcal B}+\mathcal D\subset\mathcal D$. The Gaussian directions of §6.1 can be added on top
+   of a $\mathcal B$-part.
+5. **Cone.** $\mathcal D_{\mathcal B}$ is a cone. For fixed $(n,m)$ and support it is convex, given by sign
+   conditions plus a support condition.
 
 ### 6.3 What this means for the target words
 
-Translate $-\kappa\boldsymbol p\in\mathcal B$ into conditions on the coefficients of $\boldsymbol p$
-(up to Gaussian directions, by item 4). The **leading words** are
-$\mathbf 1^{\otimes2n}$ (length $2n$) and $\mathbf 1^{\otimes2m}\mathbf 0$ (length $2m+1$). They must
-belong to $\mathcal W_N$, and
+The **leading words** are $\mathbf 1^{\otimes2n}$ (length $2n$) and $\mathbf 1^{\otimes2m}\mathbf 0$ (length
+$2m+1$). They must belong to $\mathcal W_N$, and
 
 $$
-\boldsymbol p^{\mathbf 1^{\otimes 2n}}=\alpha/\kappa\ \ge0,\qquad
-\boldsymbol p^{\mathbf 1^{\otimes 2m}\mathbf 0}=\beta/\kappa\ \ge0 .
+\boldsymbol\lambda^{\mathbf 1^{\otimes 2n}}=-a\le0,\qquad\boldsymbol\lambda^{\mathbf 1^{\otimes 2m}\mathbf 0}=-b\le0 .
 $$
 
-Every other word $v$ in the support of $\boldsymbol p$ must be dominated:
+The code imposes $\boldsymbol\lambda^{\rm lead}\le-\varepsilon$. Every other word in the support must be
+dominated:
 
 | leading terms present | allowed non-leading words |
 |---|---|
-| $\alpha>0,\ \beta=0$ | pure state words $\mathbf 1^{\otimes k}$, $k<2n$ |
-| $\alpha=0,\ \beta>0$ | words $w\mathbf 0$ ending with the time letter, $\lvert w\rvert_1<2m$ |
-| $\alpha>0,\ \beta>0$ | the two families above, plus **any** word with $\lvert v\rvert_1<2m\wedge2n$ |
+| $a>0,\ b=0$ | pure state words $\mathbf 1^{\otimes k}$, $k<2n$ |
+| $a=0,\ b>0$ | words $w\mathbf 0$ ending with the time letter, $\lvert w\rvert_1<2m$ |
+| $a>0,\ b>0$ | the two families above, plus **any** word with $\lvert v\rvert_1<2m\wedge2n$ |
 
-In every case, words with $|v|_1\le1$ can be added (item 4).
+Words with $|v|_1\le1$ can always be added (item 4). The code takes $n=m=\lfloor N/2\rfloor$ with $N$
+odd. It forces to $0$ the words with too many state letters and leaves everything else free
+(`make_b_cone`).
 
-**Consequences for the design of the target.**
-- A general (mixed) word with $k\ge3$ state letters is covered only through $\boldsymbol s$. That
-  needs both leading words with $2m\wedge2n>k$, hence a truncation $N\ge 2m+1\ge k+2$. In practice,
-  the top levels of $\mathcal W_N$ are reserved for the confining words $\mathbf 1^{\otimes2n}$ and
-  $\mathbf 1^{\otimes2m}\mathbf 0$, and the "informative" target words live at lower state degree.
-- The sign conditions apply to the **dual** variable, which at the optimum is the residual
-  $\boldsymbol p^*=m^*-\mathcal E$ (§5.2). So $\mathcal B$ requires the optimally controlled
-  law to *overshoot* the target on the leading even moments, $\mathbb E[X_T^{2n}]$ and
-  $\mathbb E\int_0^TX_s^{2m}ds$. The Gibbs tilt then acts as a confining potential
-  $e^{-\alpha X_T^{2n}/(2n)!-\beta\int X_s^{2m}ds/(2m)!}$.
+**Consequences for the target.** At the optimum $\boldsymbol\lambda^*=2D_\kappa(y-m^*)$. A negative leading
+coefficient means $m^*>y$ on the leading moments: the optimally controlled law *overshoots* the target
+on $\mathbb E[X_T^{2n}]$ and $\mathbb E\int_0^TX_s^{2m}ds$. The Gibbs tilt then acts as a confining
+potential $e^{-aX_T^{2n}/(2n)!-b\int X_s^{2m}ds/(2m)!}$. A target **inside the cone** has lighter top
+moments than the reference: the leading residuals $\mathbb E_{\mathbb P}[F]-y$ at $\boldsymbol\lambda=0$ are
+positive.
 
 ### 6.4 A matching necessary condition
 
-The sign structure is not an artefact of the proof. Test the inner problem with a constant drift
-$\alpha\equiv c$ and ignore the noise: the path $(t,ct)$ is linear, so
+Test the auxiliary problem with a constant drift $\alpha\equiv c$ and ignore the noise:
 $\widehat{\mathbb X}^v_T=T^{|v|}c^{|v|_1}/|v|!$, and
 
 $$
-\kappa\langle\boldsymbol p,\widehat{\mathbb X}_T\rangle=\kappa\sum_{k}c^k\,a_k,\qquad
-a_k:=\sum_{|v|_1=k}\boldsymbol p^v\,\frac{T^{|v|}}{|v|!} .
+\langle\boldsymbol\lambda,\widehat{\mathbb X}_T\rangle=\sum_kc^k\,a_k,\qquad a_k:=\sum_{|v|_1=k}\boldsymbol\lambda^v\frac{T^{|v|}}{|v|!}.
 $$
 
-The energy cost is only $\tfrac12c^2T$. Let $k^*:=\max\{k:a_k\ne0\}$. If $k^*\ge3$ and either
-$k^*$ is odd or $a_{k^*}<0$, then $V_{\boldsymbol p}=-\infty$ by letting $c\to\pm\infty$, so
-$\boldsymbol p\notin D$. (The noise only adds lower-order terms; this is a heuristic test, not a
-proof.) For $\boldsymbol p\in D_{\mathcal B}$ the leading part has $k^*$ even with $a_{k^*}>0$,
-consistent with this test. The gap between $D_{\mathcal B}$ and $D$ consists of functionals whose
-top state-degree part is positive along linear paths but not dominated in the sense of Lemma 4.1.
+The energy is only $\tfrac12c^2T$. Let $k^*:=\max\{k:a_k\ne0\}$. If $k^*\ge3$ and either $k^*$ is odd
+or $a_{k^*}>0$, then $Z=+\infty$ by letting $c\to\pm\infty$ (heuristically, since the noise adds only
+lower-order terms). For $\boldsymbol\lambda\in\mathcal D_{\mathcal B}$ the leading part has $k^*$ even and
+$a_{k^*}<0$, consistent with this test.
 
 ### 6.5 Consequences for the dual problem
 
-- **Restricting the dual.** Let $K\subset\overline{D_{\mathcal B}}$ be a closed convex cone (fixed
-  $n,m$ and support, closed sign constraints), possibly enlarged by the Gaussian directions. Then
-  $V\ge\sup_{\boldsymbol p\in K}J(\boldsymbol p)$ is still a valid lower bound, by weak duality. It is
-  an equality (verification of §5.3) iff the constrained maximiser satisfies
-  $\nabla J(\boldsymbol p^*)=0$, i.e. the residual $m^*-\mathcal E$ itself lies in the interior
-  of $K$. Gradient ascent is then run as **projected** gradient ascent onto $K$.
-- **Targets outside the cone.** If the target forces a negative residual on a leading word, i.e.
-  the controlled law must have *heavier* top moments than $\mathcal E$, or charges an undominated
-  word, the Gibbs form breaks down, and a duality gap is expected.
+- **Restricting the dual.** For a closed convex cone $K\subset\overline{\mathcal D_{\mathcal B}}$,
+  $V\ge\sup_{K}\tilde J$ is still a valid lower bound. It is an equality iff the constrained
+  maximiser satisfies $\nabla\tilde J(\boldsymbol\lambda^*)=0$. The optimiser is a **projected** ascent
+  onto $K$.
+- **Targets outside the cone.** If the target forces $\boldsymbol\lambda^*$ to be positive on a leading word
+  (heavier top moments than allowed), the leading constraint becomes active at $-\varepsilon$, and only
+  the lower state degrees are matched.
+- **Multi-dimensional $Y$.** No analogue of $\mathcal B$ is used for $d\ge2$. The code then takes all
+  words free (`make_free_cone`) and relies on the ESS safeguard and on the closed-loop divergence
+  check (spec §10).
 
 **Monte-Carlo warning.** A finite sample always gives a finite $\widehat Z$. The algorithm *runs*
-even when $\boldsymbol p\notin D$, but the estimates are dominated by a few paths and are
-meaningless. Inside $D_{\mathcal B}$ the weights are bounded (item 3). Outside it, monitor the
-effective sample size (§7).
+even when $\boldsymbol\lambda\notin\mathcal D$, but then the estimates are dominated by a few paths.
+Monitor the effective sample size.
 
 ---
 
-## 7. Algorithm: Monte-Carlo gradient ascent on $J$
+## 7. Algorithm: projected Newton on $\tilde J$
 
-**Precompute once** a sample $\{\widehat{\mathbb W}^{(i)}_T\}_{i=1}^M$ of truncated Brownian
-signatures on $[0,T]$ at level $N$, as in [riccati_monte_carlo.md](riccati_monte_carlo.md) §2.1
-(`iisignature` on a fine grid; prepend the empty word). The sample is reused at every iteration.
+**Precompute once** a sample $\{F^{(i)}\}_{i=1}^M$ of reference signatures (`iisignature` on the
+reference paths, empty word prepended). It is reused at every iteration, which makes $\tilde J$ a
+deterministic smooth concave function (sample-average approximation).
 
-**Estimators** (log-sum-exp stabilised, self-normalised weights). Let
-$\ell_i=-\kappa\langle\boldsymbol p,\widehat{\mathbb W}^{(i)}_T\rangle$ and
-$w_i=e^{\ell_i-\max_j\ell_j}/\sum_k e^{\ell_k-\max_j\ell_j}$:
-
-$$
-\widehat V_{\boldsymbol p}=-\Big(\max_j\ell_j+\log\tfrac1M\textstyle\sum_i e^{\ell_i-\max_j\ell_j}\Big),\qquad
-\widehat m(\boldsymbol p)=\textstyle\sum_i w_i\,\widehat{\mathbb W}^{(i)}_T,\qquad
-\widehat C(\boldsymbol p)=\textstyle\sum_i w_i(\widehat{\mathbb W}^{(i)}_T-\widehat m)^{\otimes2}.
-$$
-
-**Iteration.** Gradient ascent with step $\eta/\kappa$ is exactly a **damped fixed point** on the
-optimality condition:
+**Estimators** (log-sum-exp stabilised, self-normalised). With $\ell_i=\langle\boldsymbol\lambda,F^{(i)}\rangle$
+and $w_i=\mathrm{softmax}(\ell)_i$:
 
 $$
-\boldsymbol p_{k+1}=\boldsymbol p_k+\frac{\eta}{\kappa}\nabla J(\boldsymbol p_k)
-=(1-\eta)\,\boldsymbol p_k+\eta\,\big(\widehat m(\boldsymbol p_k)-\mathcal E\big).
+\widehat Z(\boldsymbol\lambda)=\log\tfrac1M\textstyle\sum_ie^{\ell_i},\qquad
+\widehat m(\boldsymbol\lambda)=\sum_iw_iF^{(i)},\qquad
+\widehat C(\boldsymbol\lambda)=\sum_iw_i(F^{(i)}-\widehat m)^{\otimes2}.
 $$
 
-- **Step size.** $J$ is $\kappa$-strongly concave and $L$-smooth locally, with
-  $L=\kappa(1+\kappa\lambda_{\max}(C))$. A safe choice is $\eta\le1/(1+\kappa\lambda_{\max}(\widehat C))$,
-  with a backtracking line search on $\widehat J$.
-- **Newton variant.** $\boldsymbol p_{k+1}=\boldsymbol p_k+(I+\kappa\widehat C)^{-1}(\widehat m-\mathcal E-\boldsymbol p_k)$.
-  The matrix is small ($\dim T^N$) and well conditioned ($\succeq I$), so this converges in a few
-  iterations near the optimum.
-- **Initialisation.** $\boldsymbol p_0=0$, i.e. $Q_0=\mathbb W$ and $\widehat m=\mathbb E[\widehat{\mathbb W}_T]$.
-  An optional continuation in $\kappa$ (small to large) keeps the tilt mild.
-- **Diagnostics.** Effective sample size $\mathrm{ESS}=1/\sum_iw_i^2$. Stop or reduce the step when
-  $\mathrm{ESS}/M$ becomes small, since that indicates leaving $D$ (§6) or an over-strong tilt.
-  Also track $\|\nabla\widehat J\|$ and the duality check of §5.3.
-- **Errors.** There are two: discretisation bias from the fine grid (`n_fine`) and statistical error
-  ($M$). The same sample makes $\widehat J$ a deterministic smooth concave function (sample-average
-  approximation), so standard deterministic optimisers apply.
+With a random initial point (prepended start, EFM state, initial volatility), $\widehat Z$ is the mean
+over the starts of the per-start log-partitions (`DualProblem(groups=...)`).
+
+**Iterations.**
+- **Scaled gradient.** The step $2D_\kappa\nabla\tilde J$ is a damped fixed point on the optimality
+  condition:
+  $$\boldsymbol\lambda_{k+1}=(1-\eta)\,\boldsymbol\lambda_k+\eta\cdot2D_\kappa\big(y-\widehat m(\boldsymbol\lambda_k)\big).$$
+- **Newton.** $\boldsymbol\lambda_{k+1}=\boldsymbol\lambda_k+(\tfrac12D_\kappa^{-1}+\widehat C)^{-1}\nabla\tilde J$, projected onto
+  $K$ and safeguarded by a line search and an ESS floor.
+- **Continuation.** Increase $\kappa$ (with $\kappa_v=\kappa\omega_v$), warm-started from the previous
+  optimum.
+- **Diagnostics.**
+  - The effective sample size $1/\sum_iw_i^2$.
+  - The projected-gradient norm in moment units, $\|(\boldsymbol\lambda-\Pi_K(\boldsymbol\lambda+2D_\kappa\nabla\tilde J))/(2\kappa)\|_\infty$.
+  - The duality gap with the modified primal of spec §2.4.
 
 ---
 
-## 8. Generating optimal trajectories at $\boldsymbol p^*$
+## 8. Generating optimal trajectories at $\boldsymbol\lambda^*$
 
-1. **Closed-loop rollout.** Run `sc.simulate` with `sc.monte_carlo_policy(p=-κ p*, SigW1, T, trunc, dim)`,
-   or with the Riccati policy solved for terminal condition $-\kappa\boldsymbol p^*$ (§4.3). This
-   produces genuinely controlled paths $dX=\alpha^*_t\,dt+dW_t$ for *fresh* Brownian increments.
-2. **Reweighting / resampling.** $Q^*$ is a tilt of Wiener measure on *path space*. Resampling
-   the precomputed Brownian paths with weights $w_i(\boldsymbol p^*)$ therefore gives exact
-   samples of the optimal path law, up to MC error. It is cheap but limited by the ESS.
+1. **Closed-loop rollout.** Run the feedback of §4.3 with terminal tensor $\boldsymbol\lambda^*$ on *fresh*
+   Brownian increments.
+   - In the plain case this is `sc.simulate` with `sc.monte_carlo_policy` at terminal tensor $\boldsymbol\lambda^*$
+     (`esig_mfc.optimal_policy`, `esig_mfc.rollout`).
+   - In the EFM case `rollout(mu=...)` discounts the state and the control.
+   - The volatility model uses `vol_model.vol_rollout`.
+2. **Resampling.** $Q^*$ is a tilt of the reference measure on *path space*. Multinomial resampling of the
+   reference paths with weights $w_i(\boldsymbol\lambda^*)$ therefore gives exact samples of the optimal
+   path law, up to MC error (`esig_mfc.resample`).
 
-**Validation.** On the generated paths, check that
-$\frac1n\sum\widehat{\mathbb X}_T\approx\mathcal E+\boldsymbol p^*$ (the residual should equal
-$\boldsymbol p^*$, not zero, for finite $\kappa$). Also check that the empirical primal cost
-$\tfrac12\mathbb E\int\alpha^2+\tfrac\kappa2\|\cdot\|^2$ matches $J(\boldsymbol p^*)$ (§5.3).
+**Validation.**
+- On the generated paths, $\frac1n\sum F\approx y-\tfrac12D_\kappa^{-1}\boldsymbol\lambda^*$. At finite $\kappa$ the
+  residual is $-\tfrac12D_\kappa^{-1}\boldsymbol\lambda^*$, not zero.
+- The energy matches the entropy $H(Q^*|\mathbb P)$.
+- The policy value at $t=0$ matches $Z(\boldsymbol\lambda^*)$.
+- The empirical primal cost matches $\tilde J(\boldsymbol\lambda^*)$ (§5.3).
 
 ---
 
-## 9. Open points
+## 9. Target processes $Y\ne X$ (draft §2)
 
-- Strong duality and existence of $\boldsymbol p^*$ beyond the interior case of §5.3. For example:
-  is $J$ steep at $\partial D$, so that the maximiser is automatically interior?
-- Targets outside the $\mathcal B$-cone (§6.3–6.5): either close the gap between $D_{\mathcal B}$
-  and $D$, or find a reformulation that keeps the closed-form inner problem. Candidates are
-  bounded controls, normalised signatures, and adding confining leading words to the penalty.
-- Exact $Z$, $\nabla Z$ via the signature Riccati equation instead of MC. That removes the sampling
-  error in $J$, but Riccati blow-up for some $\boldsymbol p$ mirrors the boundary of $D$.
-- Bias–variance trade-off between `n_fine`, $M$, and the truncation level $N$.
+The dual problem (§5) and its solver do not depend on how $F$ is built: only the reference sample
+changes. Two things depend on the example: the feedback (§4.3), through the Malliavin derivative
+$D_tF$, and the cone.
+
+**EFM signatures (draft §2.2).** $Y_t=\int_{-\infty}^te^{-\mu(t-s)}dX_s$ with rates
+$\boldsymbol\mu=(\mu_0,\mu_1)$. The matched object is
+$\mathcal D^{\boldsymbol\mu}_TA\otimes\widehat{\mathbb Y}^{\boldsymbol\mu}_{0,T}$, from a stationary initial state $A$.
+See [Expected_Signature_Matching_EFM_extension.md](Expected_Signature_Matching_EFM_extension.md) and
+spec §9. The cone of §6 still applies, because the EFM signature of the time-augmented path keeps the
+structure of the leading words.
+
+**Volatility model (draft §2.3).** $X=(X^1,X^2)$, with $\sigma_t=\sigma_0e^{\nu X^2_t}$ and
+$Y=(Y^1,Y^2)=(\log S,\int\sigma^2)$:
+
+$$
+dY^1=-\tfrac12\sigma_t^2dt+\sigma_t(\rho\,dX^1_t+\bar\rho\,dX^2_t),\qquad dY^2=\sigma_t^2dt,\qquad\bar\rho=\sqrt{1-\rho^2}.
+$$
+
+This is the draft's $\sigma_t=\exp(\nu X^2_t)$ with a **random initial level**:
+$\sigma_0=e^{\nu X^2_0}$ is $\mathcal F_0$-measurable. The feedback needs $\sigma_t$, i.e. the level of $X^2$,
+which the signature of $Y$ does not carry. Paths are written with $X_0=0$ and the factor $\sigma_0$. On
+data, $\sigma_0$ is the observed volatility at the start of each window. The control cannot change the
+law of $\sigma_0$, so $Z$ is the mean over starts of the log-partition at fixed $\sigma_0$, as for any
+random start (§7). Prop. 2.2 of the draft (draft letters) gives
+
+$$
+D^1_t\widehat{\mathbb Y}_T=\widehat{\mathbb Y}_t\otimes(\rho\sigma_t\mathbf 1)\otimes\widehat{\mathbb Y}_{t,T},\qquad
+D^2_t\widehat{\mathbb Y}_T=\widehat{\mathbb Y}_t\otimes(\bar\rho\sigma_t\mathbf 1)\otimes\widehat{\mathbb Y}_{t,T}
++\nu\,\widehat{\mathbb Y}_t\otimes\big(-\tfrac12\Psi^2_1+2\Psi^2_2+\Psi^1_1\big)(\widehat{\mathbb Y}_{t,T}).
+$$
+
+Here $\Psi^j_i:\mathbb X\mapsto\sum\mathbb X^{v_0jv_1}\,v_0iv_1$ is the switching operator (Def. 2.1).
+The first term is the jump in the price noise. The second comes from $D^2_t\sigma_u=\nu\sigma_u$ for
+$u>t$, which perturbs every later increment:
+- the noise part of $dY^1$ gives $\nu\sigma(\rho dX^1+\bar\rho dX^2)=\nu(dY^1+\tfrac12dY^2)$;
+- its drift gives $-\tfrac12\cdot2\nu\sigma^2du=-\nu\,dY^2$;
+- $dY^2$ gives $2\nu\,dY^2$.
+
+So $\delta(dY^1)=\nu(dY^1-\tfrac12dY^2)$ and $\delta(dY^2)=2\nu\,dY^2$. Summed over the positions of each
+letter, these are $\Psi^1_1-\tfrac12\Psi^2_1$ and $2\Psi^2_2$ (tested exactly on the discrete map,
+spec §10, test 27).
+
+**Leverage and the sign of $\nu$.** The model's spot–vol correlation
+$d\langle Y^1,\log\sigma\rangle/\sqrt{d\langle Y^1\rangle\,d\langle\log\sigma\rangle}=\operatorname{sign}(\nu)\,\bar\rho$ is a
+quadratic covariation, which the drift $\alpha$ cannot change. The negative leverage of equity data
+therefore requires $\nu<0$ (with $\nu>0$ it is $\ge0$).
+
+**Numerical feedback.** Given $\mathcal F_t$, the future increment is a linear image of a standard path.
+With $s_u=e^{\nu(X^2_u-X^2_t)}$, $U^1=\int s\,dB'$ ($B'=\rho X^1+\bar\rho X^2$) and $U^2=\int s^2du$:
+
+$$
+(t,Y^1,Y^2)_{t,\cdot}=M\operatorname{diag}(1,\sigma_t,\sigma_t^2)\,(u,U^1,U^2)_{0,\cdot},\qquad M=\begin{pmatrix}1&0&0\\0&1&-\tfrac12\\0&0&1\end{pmatrix},
+$$
+
+so $\widehat{\mathbb Y}_{t,T}=M^{\otimes}\,\mathrm{dil}_{\sigma_t}\,\mathrm{Sig}(U)_{0,T-t}$. The law of $U$ does not
+depend on $\sigma_t$, so one Monte-Carlo sample of $\mathrm{Sig}(U)$ along the grid serves every state.
+The linear maps are moved onto $\boldsymbol\lambda$ by their adjoints (`vol_model.vol_policy`, spec §10).
+
+---
+
+## 10. Open points
+
+- Strong duality and existence of $\boldsymbol\lambda^*$ beyond the interior case of §5.3. For example: is
+  $\tilde J$ steep at $\partial\mathcal D$, so that the maximiser is automatically interior?
+- Targets outside the $\mathcal B$-cone (§6.3–6.5): close the gap between $\mathcal D_{\mathcal B}$ and
+  $\mathcal D$, or find a reformulation that keeps the closed-form auxiliary problem.
+- An analogue of $\mathcal B$ for multi-dimensional $Y$, and in particular for the volatility model. With
+  $\sigma=\sigma_0e^{\nu X^2}$, $\mathbb E[e^{c\,Y^2_T}]=\infty$ for every $c>0$, so $Z$ is finite only on
+  the sample.
+- Exact $Z$ and $\nabla Z$ via the signature Riccati equation instead of MC.
+- The bias–variance trade-off between the grid, $M$ and the truncation level $N$.

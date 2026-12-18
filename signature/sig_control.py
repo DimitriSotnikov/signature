@@ -31,7 +31,7 @@ from .tensor_sequence import TensorSequence
 from .factory import from_array
 from .tensor_product import tensor_prod
 from .shuffle_product import shuffle_exp
-from .operators import dilation
+from .operators import dilation, D
 from .words import number_of_words_up_to_trunc, index_to_word, word_len
 from .path_signature import __compute_inc_sig_constant_lam as _increment_signature
 from .ode_integration import ode_solver_traj
@@ -53,12 +53,18 @@ class ControlResult:
 
 
 def simulate(dW: np.ndarray, t_grid: np.ndarray, policy: Policy, trunc: int, dim: int = 2,
-             sigma: float = 1.0, x0: float = 0.0) -> ControlResult:
+             sigma: float = 1.0, x0: float = 0.0,
+             sig0: Optional[np.ndarray] = None, mu: Optional[np.ndarray] = None) -> ControlResult:
     """Roll the signature-feedback closed loop ``dX = policy*dt + sigma dW`` forward in time.
 
     The loop is policy-agnostic: at every step it asks ``policy`` for the control/value at the
     current signature, advances the state, and updates the signature by Chen's identity. This is
     the single shared routine behind the Riccati and Monte-Carlo experiments.
+
+    With EFM rates ``mu`` the state is the discrete EFM signature (``spec/esig_mfc_spec.md`` §9.3),
+    ``Sig <- D^mu_dt(Sig) (x) exp(c (.) (dt, dX))`` with ``c_i = (1 - exp(-mu_i dt)) / (mu_i dt)``, which
+    is the scheme of the ``efm-signature`` package fed the increments ``c (.) (dt, dX)``. ``X`` is still
+    the driving state path.
 
     :param dW: Brownian increments of the state coordinate, shape ``(size, n_dw - 1)``.
     :param t_grid: time grid, shape ``(n_dw,)``.
@@ -66,9 +72,13 @@ def simulate(dW: np.ndarray, t_grid: np.ndarray, policy: Policy, trunc: int, dim
     :param trunc: signature truncation order.
     :param dim: path dimension (``2``: time letter ``1`` + state letter ``2``).
     :param sigma: diffusion coefficient of the state.
-    :param x0: initial state.
+    :param x0: initial state (a scalar or one value per path).
+    :param sig0: initial signature state, shape ``(n_sig, size)``; default the unit (empty word). A
+        non-unit start, e.g. ``exp(x0 e_state)``, lets the feedback see the initial level.
+    :param mu: EFM decay rates, shape ``(dim,)``; ``None`` (default) is the plain signature.
     :return: a :class:`ControlResult` with the state, signature trajectory, control, value and extras.
     """
+    lam_arr = None if mu is None else jnp.asarray(mu, dtype=jnp.float64).reshape(dim)
     size = dW.shape[0]
     n_dw = t_grid.shape[0]
     dt = np.diff(t_grid)
@@ -80,7 +90,12 @@ def simulate(dW: np.ndarray, t_grid: np.ndarray, policy: Policy, trunc: int, dim
     sig = np.zeros((n_sig, size, n_dw))
     extra: Dict[str, np.ndarray] = {}
 
-    X_sig = from_array(jnp.zeros((n_sig, size)).at[0].set(1.0), trunc=trunc, dim=dim)
+    if sig0 is None:
+        X_sig = from_array(jnp.zeros((n_sig, size)).at[0].set(1.0), trunc=trunc, dim=dim)
+    else:
+        if np.shape(sig0) != (n_sig, size):
+            raise ValueError(f"sig0 has shape {np.shape(sig0)}, expected ({n_sig}, {size}).")
+        X_sig = from_array(jnp.asarray(sig0, dtype=jnp.float64), trunc=trunc, dim=dim)
     sig[:, :, 0] = np.asarray(X_sig.array)
 
     for i in range(1, n_dw):
@@ -95,8 +110,12 @@ def simulate(dW: np.ndarray, t_grid: np.ndarray, policy: Policy, trunc: int, dim
 
         dt_i = dt[i - 1] * jnp.ones(size)
         dX_path = jnp.stack([dt_i, jnp.asarray(dX_state)], axis=1)             # (size, dim): [d t, d X]
-        X_sig = tensor_prod(X_sig, _increment_signature(dX=dX_path, dt=dt_i, lam=jnp.zeros(dim),
-                                                        dim=dim, trunc=trunc))  # Chen's identity
+        if lam_arr is None:
+            X_sig = tensor_prod(X_sig, _increment_signature(dX=dX_path, dt=dt_i, lam=jnp.zeros(dim),
+                                                            dim=dim, trunc=trunc))  # Chen's identity
+        else:                                                                   # EFM Chen's identity
+            X_sig = tensor_prod(D(X_sig, float(dt[i - 1]), lam_arr),
+                                _increment_signature(dX=dX_path, dt=dt_i, lam=lam_arr, dim=dim, trunc=trunc))
         sig[:, :, i] = np.asarray(X_sig.array)
 
     # No step is taken out of t_{n-1}; carry the last control/value/diagnostics for plotting.

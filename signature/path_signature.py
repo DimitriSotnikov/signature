@@ -120,8 +120,11 @@ def path_to_rolling_signature(path: jax.Array, trunc: int, window_size: int) -> 
 def __compute_inc_sig_constant_lam(dX: jax.Array, dt: jax.Array, lam: jax.Array, dim: int, trunc: int):
     dt_col = dt.reshape((-1, 1))
     lam_row = lam.reshape((1, -1))
-    c = jnp.where((dt_col * jnp.ones((1, dim)) > 0) & (~jnp.allclose(lam_row, 0)),
-                  (1 - jnp.exp(-lam_row * dt_col)) / (lam_row * dt_col), 1)
+    # Exact level-1 factor c_i = (1 - exp(-lam_i dt)) / (lam_i dt), per letter (c_i = 1 where lam_i dt = 0).
+    # The guard is per letter: a rate vector with a zero entry, e.g. (lam_0, 0), must not give 0 / 0.
+    x = lam_row * dt_col
+    pos = x > 0
+    c = jnp.where(pos, -jnp.expm1(-x) / jnp.where(pos, x, 1.0), 1.0)
     path_inc = dX * c
 
     n_indices = number_of_words_up_to_trunc(trunc, dim=dim)
